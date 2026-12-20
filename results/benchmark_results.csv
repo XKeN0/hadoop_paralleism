@@ -1,0 +1,5 @@
+mode,workers,size_mb,run,elapsed_sec,map_tasks,reduce_tasks,cpu_time_ms,output_records
+standalone,0,50,1,6.173,0,0,0,124
+hadoop_1w,1,50,1,36.326,2,2,15700,124
+hadoop_2w,2,50,1,33.502,2,2,15780,124
+hadoop_4w,4,50,1,31.712,3,2,15660,124
