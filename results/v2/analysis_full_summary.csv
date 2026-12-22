@@ -1,0 +1,13 @@
+size_mb,mode,mapper,workers,runs,median_sec,mean_sec,std_sec,min_sec,max_sec,throughput_mb_s,speedup_vs_1w,efficiency_pct,speedup_vs_standalone,map_tasks,reduce_tasks,outlier_runs,verified
+50,standalone,standalone,0,3,2.022,2.022,0.008,2.014,2.03,24.728,,,1.0,0,0,,baseline
+50,hadoop_1w,inmapper,1,3,23.947,23.696,0.511,23.108,24.034,2.088,1.0,100.0,0.084,2,1,,pass (3/3)
+50,hadoop_2w,inmapper,2,3,19.984,20.093,0.189,19.983,20.311,2.502,1.198,59.92,0.101,2,2,,pass (3/3)
+50,hadoop_4w,inmapper,4,3,18.926,19.242,0.602,18.863,19.936,2.642,1.265,31.63,0.107,2,4,,pass (3/3)
+200,standalone,standalone,0,3,8.57,8.556,0.033,8.518,8.579,23.337,,,1.0,0,0,,baseline
+200,hadoop_1w,inmapper,1,3,49.053,49.102,0.086,49.052,49.201,4.077,1.0,100.0,0.175,7,1,,pass (3/3)
+200,hadoop_2w,inmapper,2,3,30.935,30.965,0.083,30.902,31.059,6.465,1.586,79.28,0.277,7,2,,pass (3/3)
+200,hadoop_4w,inmapper,4,3,27.174,26.572,1.048,25.361,27.18,7.36,1.805,45.13,0.315,7,4,,pass (3/3)
+500,standalone,standalone,0,3,21.923,21.947,0.067,21.896,22.023,22.807,,,1.0,0,0,,baseline
+500,hadoop_1w,inmapper,1,3,94.482,94.399,0.275,94.092,94.624,5.292,1.0,100.0,0.232,16,1,,pass (3/3)
+500,hadoop_2w,inmapper,2,3,53.056,51.858,2.251,49.262,53.257,9.424,1.781,89.04,0.413,16,2,,pass (3/3)
+500,hadoop_4w,inmapper,4,3,39.474,39.345,0.972,38.314,40.246,12.667,2.394,59.84,0.555,16,4,,pass (3/3)
