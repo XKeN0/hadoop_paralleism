@@ -31,7 +31,16 @@ ROOT_DIR = Path(__file__).resolve().parent
 CODE_DIR = ROOT_DIR / "code"
 DATA_DIR = ROOT_DIR / "data"
 DEFAULT_OUTPUT_DIR = ROOT_DIR / "results" / "v2"
-ALL_WORKERS = ["nodemanager1", "nodemanager2", "nodemanager3", "nodemanager4"]
+ALL_WORKERS = [
+    "nodemanager1",
+    "nodemanager2",
+    "nodemanager3",
+    "nodemanager4",
+    "nodemanager5",
+    "nodemanager6",
+    "nodemanager7",
+    "nodemanager8",
+]
 STREAMING_JAR = "/opt/hadoop-3.2.1/share/hadoop/tools/lib/hadoop-streaming-3.2.1.jar"
 
 # Make local code/ scripts importable (e.g. log_environment)

@@ -1,3 +1,20 @@
+x-nodemanager-base: &nodemanager-base
+  image: cst435-hadoop-nodemanager:latest
+  build:
+    context: .
+    dockerfile: Dockerfile.python
+    args:
+      BASE_IMAGE: bde2020/hadoop-nodemanager:2.0.0-hadoop3.2.1-java8
+  restart: always
+  cpus: 2.0
+  mem_limit: 1536m
+  environment:
+    SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+  env_file:
+    - ./hadoop.env
+  networks:
+    - hadoop-net
+
 services:
   namenode:
     image: cst435-hadoop-namenode:latest
@@ -78,72 +95,59 @@ services:
       - hadoop-net
 
   nodemanager1:
-    image: cst435-hadoop-nodemanager:latest
-    build:
-      context: .
-      dockerfile: Dockerfile.python
-      args:
-        BASE_IMAGE: bde2020/hadoop-nodemanager:2.0.0-hadoop3.2.1-java8
+    <<: *nodemanager-base
     container_name: nodemanager1
-    restart: always
-    cpus: 2.0
-    mem_limit: 1536m
-    environment:
-      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
-    env_file:
-      - ./hadoop.env
     depends_on:
       - resourcemanager
-    networks:
-      - hadoop-net
 
   nodemanager2:
-    image: cst435-hadoop-nodemanager:latest
+    <<: *nodemanager-base
     container_name: nodemanager2
-    restart: always
-    cpus: 2.0
-    mem_limit: 1536m
-    environment:
-      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
-    env_file:
-      - ./hadoop.env
     depends_on:
       - resourcemanager
       - nodemanager1
-    networks:
-      - hadoop-net
 
   nodemanager3:
-    image: cst435-hadoop-nodemanager:latest
+    <<: *nodemanager-base
     container_name: nodemanager3
-    restart: always
-    cpus: 2.0
-    mem_limit: 1536m
-    environment:
-      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
-    env_file:
-      - ./hadoop.env
     depends_on:
       - resourcemanager
       - nodemanager1
-    networks:
-      - hadoop-net
 
   nodemanager4:
-    image: cst435-hadoop-nodemanager:latest
+    <<: *nodemanager-base
     container_name: nodemanager4
-    restart: always
-    cpus: 2.0
-    mem_limit: 1536m
-    environment:
-      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
-    env_file:
-      - ./hadoop.env
     depends_on:
       - resourcemanager
       - nodemanager1
-    networks:
-      - hadoop-net
+
+  nodemanager5:
+    <<: *nodemanager-base
+    container_name: nodemanager5
+    depends_on:
+      - resourcemanager
+      - nodemanager1
+
+  nodemanager6:
+    <<: *nodemanager-base
+    container_name: nodemanager6
+    depends_on:
+      - resourcemanager
+      - nodemanager1
+
+  nodemanager7:
+    <<: *nodemanager-base
+    container_name: nodemanager7
+    depends_on:
+      - resourcemanager
+      - nodemanager1
+
+  nodemanager8:
+    <<: *nodemanager-base
+    container_name: nodemanager8
+    depends_on:
+      - resourcemanager
+      - nodemanager1
 
   historyserver:
     image: bde2020/hadoop-historyserver:2.0.0-hadoop3.2.1-java8
