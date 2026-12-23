@@ -1,0 +1,337 @@
+version: "3.8"
+
+services:
+  namenode:
+    image: ${NAMENODE_IMAGE:-cst435-hadoop-namenode:latest}
+    hostname: namenode
+    ports:
+      - "9870:9870" # HDFS Web UI
+      - "9000:9000"
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+      - ./code:/code
+      - ./data:/data
+    environment:
+      CLUSTER_NAME: cst435
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1024M
+      restart_policy:
+        condition: on-failure
+
+  resourcemanager:
+    image: bde2020/hadoop-resourcemanager:2.0.0-hadoop3.2.1-java8
+    hostname: resourcemanager
+    ports:
+      - "8088:8088" # YARN ResourceManager Web UI
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 datanode1:9864 datanode2:9864"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+      restart_policy:
+        condition: on-failure
+
+  historyserver:
+    image: bde2020/hadoop-historyserver:2.0.0-hadoop3.2.1-java8
+    hostname: historyserver
+    ports:
+      - "8188:8188" # YARN Timeline / History Web UI
+    volumes:
+      - hadoop_historyserver:/hadoop/yarn/timeline
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+      restart_policy:
+        condition: on-failure
+
+  datanode1:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    hostname: datanode1
+    volumes:
+      - hadoop_datanode1:/hadoop/dfs/data
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      endpoint_mode: dnsrr
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+      restart_policy:
+        condition: on-failure
+
+  datanode2:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    hostname: datanode2
+    volumes:
+      - hadoop_datanode2:/hadoop/dfs/data
+    environment:
+      SERVICE_PRECONDITION: "namenode:9870"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      endpoint_mode: dnsrr
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == worker
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+      restart_policy:
+        condition: on-failure
+
+  nodemanager1:
+    image: ${NODEMANAGER_IMAGE:-cst435-hadoop-nodemanager:latest}
+    hostname: nodemanager1
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+      YARN_CONF_yarn_nodemanager_hostname: nodemanager1
+      YARN_CONF_yarn_nodemanager_bind___host: "0.0.0.0"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      mode: replicated
+      replicas: 1
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == worker
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+      restart_policy:
+        condition: on-failure
+
+  nodemanager2:
+    image: ${NODEMANAGER_IMAGE:-cst435-hadoop-nodemanager:latest}
+    hostname: nodemanager2
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+      YARN_CONF_yarn_nodemanager_hostname: nodemanager2
+      YARN_CONF_yarn_nodemanager_bind___host: "0.0.0.0"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      mode: replicated
+      replicas: 1
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+      restart_policy:
+        condition: on-failure
+
+  nodemanager3:
+    image: ${NODEMANAGER_IMAGE:-cst435-hadoop-nodemanager:latest}
+    hostname: nodemanager3
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+      YARN_CONF_yarn_nodemanager_hostname: nodemanager3
+      YARN_CONF_yarn_nodemanager_bind___host: "0.0.0.0"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      mode: replicated
+      replicas: 1
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == worker
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+      restart_policy:
+        condition: on-failure
+
+  nodemanager4:
+    image: ${NODEMANAGER_IMAGE:-cst435-hadoop-nodemanager:latest}
+    hostname: nodemanager4
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+      YARN_CONF_yarn_nodemanager_hostname: nodemanager4
+      YARN_CONF_yarn_nodemanager_bind___host: "0.0.0.0"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      mode: replicated
+      replicas: 1
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+      restart_policy:
+        condition: on-failure
+
+  nodemanager5:
+    image: ${NODEMANAGER_IMAGE:-cst435-hadoop-nodemanager:latest}
+    hostname: nodemanager5
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+      YARN_CONF_yarn_nodemanager_hostname: nodemanager5
+      YARN_CONF_yarn_nodemanager_bind___host: "0.0.0.0"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      mode: replicated
+      replicas: 0
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+      restart_policy:
+        condition: on-failure
+
+  nodemanager6:
+    image: ${NODEMANAGER_IMAGE:-cst435-hadoop-nodemanager:latest}
+    hostname: nodemanager6
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+      YARN_CONF_yarn_nodemanager_hostname: nodemanager6
+      YARN_CONF_yarn_nodemanager_bind___host: "0.0.0.0"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      mode: replicated
+      replicas: 0
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+      restart_policy:
+        condition: on-failure
+
+  nodemanager7:
+    image: ${NODEMANAGER_IMAGE:-cst435-hadoop-nodemanager:latest}
+    hostname: nodemanager7
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+      YARN_CONF_yarn_nodemanager_hostname: nodemanager7
+      YARN_CONF_yarn_nodemanager_bind___host: "0.0.0.0"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      mode: replicated
+      replicas: 0
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+      restart_policy:
+        condition: on-failure
+
+  nodemanager8:
+    image: ${NODEMANAGER_IMAGE:-cst435-hadoop-nodemanager:latest}
+    hostname: nodemanager8
+    environment:
+      SERVICE_PRECONDITION: "namenode:9000 namenode:9870 resourcemanager:8088"
+      YARN_CONF_yarn_nodemanager_hostname: nodemanager8
+      YARN_CONF_yarn_nodemanager_bind___host: "0.0.0.0"
+    env_file:
+      - ./hadoop.env
+    networks:
+      - hadoop-net
+    deploy:
+      mode: replicated
+      replicas: 0
+      endpoint_mode: dnsrr
+      placement:
+        constraints:
+          - node.role == manager
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536M
+      restart_policy:
+        condition: on-failure
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode1:
+  hadoop_datanode2:
+  hadoop_historyserver:
+
+networks:
+  hadoop-net:
+    driver: overlay
+    attachable: true

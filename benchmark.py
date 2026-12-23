@@ -42,6 +42,8 @@ ALL_WORKERS = [
     "nodemanager8",
 ]
 STREAMING_JAR = "/opt/hadoop-3.2.1/share/hadoop/tools/lib/hadoop-streaming-3.2.1.jar"
+BACKEND = "compose"
+STACK_NAME = "hadoop"
 
 # Make local code/ scripts importable (e.g. log_environment)
 if str(CODE_DIR) not in sys.path:
@@ -114,17 +116,56 @@ def ensure_datasets(sizes, vocab_size, source_file, regenerate):
         run_cmd(cmd, check=True, capture=False)
 
 
+def resolve_container(service_name):
+    """Return the container name (compose) or running container ID (swarm) for a service."""
+    if BACKEND == "compose":
+        return service_name
+    res = run_cmd(
+        [
+            "docker",
+            "ps",
+            "-q",
+            "-f",
+            "label=com.docker.swarm.service.name={}_{}".format(STACK_NAME, service_name),
+            "-f",
+            "status=running",
+        ],
+        check=False,
+    )
+    if res.returncode == 0:
+        ids = [ln.strip() for ln in res.stdout.splitlines() if ln.strip()]
+        if ids:
+            return ids[0]
+    raise RuntimeError(
+        "No running Docker Swarm container found for service '{}_{}'. "
+        "Ensure you are running on the Swarm manager node and the stack is deployed.".format(
+            STACK_NAME, service_name
+        )
+    )
+
+
 def stop_all_workers():
     """Stop all YARN NodeManagers so HDFS uploads and standalone runs are uncontested."""
     print("\n--- Stopping YARN NodeManagers to free RAM for HDFS upload & standalone baseline ---")
+    if BACKEND == "swarm":
+        scale_args = ["{}_{}=0".format(STACK_NAME, w) for w in ALL_WORKERS]
+        run_cmd(["docker", "service", "scale", "--detach"] + scale_args, check=False)
+        deadline = time.time() + 45
+        while time.time() < deadline:
+            cnt = get_running_nodemanagers()
+            if cnt == 0:
+                return
+            time.sleep(3)
+        return
     run_cmd(["docker", "compose", "stop"] + ALL_WORKERS, check=False)
 
 
 def ensure_hdfs_datasets(sizes, split_mb, replication=None):
     """Upload datasets to HDFS with the requested block size (skipping exact matches)."""
     print("\n[2/4] Waiting for HDFS NameNode to exit safe mode and uploading datasets (/datasets) ...")
-    run_cmd(["docker", "exec", "-e", "HADOOP_CLIENT_OPTS=-Xmx256m", "namenode", "hdfs", "dfsadmin", "-safemode", "wait"])
-    run_cmd(["docker", "exec", "-e", "HADOOP_CLIENT_OPTS=-Xmx256m", "namenode", "hdfs", "dfs", "-mkdir", "-p", "/datasets"])
+    nn = resolve_container("namenode")
+    run_cmd(["docker", "exec", "-e", "HADOOP_CLIENT_OPTS=-Xmx256m", nn, "hdfs", "dfsadmin", "-safemode", "wait"])
+    run_cmd(["docker", "exec", "-e", "HADOOP_CLIENT_OPTS=-Xmx256m", nn, "hdfs", "dfs", "-mkdir", "-p", "/datasets"])
     block_bytes = split_mb * 1024 * 1024
 
     for size_mb in sizes:
@@ -132,7 +173,7 @@ def ensure_hdfs_datasets(sizes, split_mb, replication=None):
         local_bytes = (DATA_DIR / fname).stat().st_size
         hdfs_path = "/datasets/{}".format(fname)
         check = run_cmd(
-            ["docker", "exec", "-e", "HADOOP_CLIENT_OPTS=-Xmx256m", "namenode", "hdfs", "dfs", "-stat", "%b %o", hdfs_path],
+            ["docker", "exec", "-e", "HADOOP_CLIENT_OPTS=-Xmx256m", nn, "hdfs", "dfs", "-stat", "%b %o", hdfs_path],
             check=False,
         )
         if check.returncode == 0:
@@ -164,7 +205,7 @@ def ensure_hdfs_datasets(sizes, split_mb, replication=None):
                 "exec",
                 "-e",
                 "HADOOP_CLIENT_OPTS=-Xmx256m",
-                "namenode",
+                nn,
                 "hdfs",
                 "dfs",
                 "-D",
@@ -182,7 +223,8 @@ def ensure_hdfs_datasets(sizes, split_mb, replication=None):
 
 def get_running_nodemanagers():
     """Count currently RUNNING YARN NodeManagers reported by ResourceManager."""
-    res = run_cmd(["docker", "exec", "resourcemanager", "yarn", "node", "-list"], check=False)
+    rm = resolve_container("resourcemanager")
+    res = run_cmd(["docker", "exec", rm, "yarn", "node", "-list"], check=False)
     if res.returncode != 0:
         return -1
     count = 0
@@ -198,9 +240,17 @@ def set_worker_count(target_workers, timeout_sec=120):
     inactive = ALL_WORKERS[target_workers:]
     print("\n--- Scaling YARN cluster to {} worker(s): {} ---".format(target_workers, ", ".join(active)))
 
-    if inactive:
-        run_cmd(["docker", "compose", "stop"] + inactive, check=False)
-    run_cmd(["docker", "compose", "up", "-d", "--no-deps"] + active, check=True)
+    if BACKEND == "swarm":
+        timeout_sec = max(timeout_sec, 180)
+        scale_args = (
+            ["{}_{}=1".format(STACK_NAME, w) for w in active]
+            + ["{}_{}=0".format(STACK_NAME, w) for w in inactive]
+        )
+        run_cmd(["docker", "service", "scale", "--detach"] + scale_args, check=True)
+    else:
+        if inactive:
+            run_cmd(["docker", "compose", "stop"] + inactive, check=False)
+        run_cmd(["docker", "compose", "up", "-d", "--no-deps"] + active, check=True)
 
     deadline = time.time() + timeout_sec
     last_count = -1
@@ -258,7 +308,7 @@ def run_standalone(size_mb, run_idx, output_dir, suffix, workload="light", is_wa
         [
             "docker",
             "exec",
-            "namenode",
+            resolve_container("namenode"),
             "python3",
             "/code/standalone_wordcount.py",
             fname,
@@ -344,7 +394,7 @@ def verify_hadoop_output(size_mb, hdfs_output, workload="light"):
         ]
     )
     res = run_cmd(
-        ["docker", "exec", "namenode", "python3", "-c", py_verify, standalone_file, hdfs_output],
+        ["docker", "exec", resolve_container("namenode"), "python3", "-c", py_verify, standalone_file, hdfs_output],
         check=False,
     )
     if res.returncode == 0 and "VERIFY_OK" in res.stdout:
@@ -355,7 +405,7 @@ def verify_hadoop_output(size_mb, hdfs_output, workload="light"):
 
 def clear_hdfs_path(hdfs_path):
     """Delete an HDFS path cleanly (used before and after every MapReduce run)."""
-    run_cmd(["docker", "exec", "namenode", "hdfs", "dfs", "-rm", "-r", "-f", hdfs_path], check=False)
+    run_cmd(["docker", "exec", resolve_container("namenode"), "hdfs", "dfs", "-rm", "-r", "-f", hdfs_path], check=False)
 
 
 def parse_counter(output, pattern):
@@ -417,7 +467,7 @@ def run_hadoop_job(
     )
 
     t0 = time.perf_counter()
-    res = run_cmd(["docker", "exec", "namenode", "sh", "-c", hadoop_cmd], check=True)
+    res = run_cmd(["docker", "exec", resolve_container("namenode"), "sh", "-c", hadoop_cmd], check=True)
     elapsed_sec = time.perf_counter() - t0
 
     map_tasks = parse_counter(res.stdout, r"Launched map tasks=(\d+)")
@@ -717,11 +767,26 @@ def main():
     parser.add_argument("--skip-verify", action="store_true", help="Skip HDFS vs standalone output verification")
     parser.add_argument("--no-plots", action="store_true", help="Skip generating PNG performance charts")
     parser.add_argument(
+        "--backend",
+        choices=["compose", "swarm"],
+        default="compose",
+        help="Deployment backend: 'compose' (single-host Docker Compose) or 'swarm' (multi-machine Docker Swarm)",
+    )
+    parser.add_argument(
+        "--stack",
+        default="hadoop",
+        help="Docker Swarm stack name (used when --backend swarm; default: hadoop)",
+    )
+    parser.add_argument(
         "--quick",
         action="store_true",
         help="Quick verification run (50 MB, 1 and 2 workers, 1 warm-up + 2 measured runs)",
     )
     args = parser.parse_args()
+
+    global BACKEND, STACK_NAME
+    BACKEND = args.backend
+    STACK_NAME = args.stack
 
     if args.quick:
         args.sizes = [50]
@@ -740,7 +805,9 @@ def main():
     try:
         import log_environment
 
-        specs_path = log_environment.write_specs_report(output_dir / "environment_specs.md")
+        specs_path = log_environment.write_specs_report(
+            output_dir / "environment_specs.md", backend=BACKEND, stack=STACK_NAME
+        )
         print("Logged deployment environment specs to {}".format(specs_path))
     except Exception as exc:
         print("Warning: could not log environment specs ({})".format(exc))
