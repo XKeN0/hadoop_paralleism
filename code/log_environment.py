@@ -223,6 +223,12 @@ def write_specs_report(out_path, specs=None, backend="compose", stack="hadoop"):
             "exceed Docker memory limits and heavily oversubscribe physical cores)."
         ).format(d_ram_str, cores_str)
 
+    nm_pool_str = (
+        "2048 MB RAM, 4 vcores (container limit: 2560 MB, 4.0 CPUs)"
+        if eff_backend == "swarm"
+        else "1024 MB RAM, 2 vcores (container limit: 1536 MB, 2.0 CPUs)"
+    )
+
     lines = [
         "# Deployment Environment Specifications",
         "",
@@ -239,7 +245,7 @@ def write_specs_report(out_path, specs=None, backend="compose", stack="hadoop"):
         "| Apache Hadoop Version | {} |".format(specs["hadoop_version"]),
         "| Container Python Version | {} |".format(specs["container_python"]),
         "| Host Python Version | Python {} |".format(specs["host_python"]),
-        "| YARN NodeManager Pool (per worker) | 1024 MB RAM, 2 vcores (container limit: 1536 MB, 2.0 CPUs) |",
+        "| YARN NodeManager Pool (per worker) | {} |".format(nm_pool_str),
         "| Cluster Scaling Ceiling | {} |".format(worker_note),
         "",
     ]

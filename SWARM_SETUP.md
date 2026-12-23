@@ -133,8 +133,8 @@ Check task placement across physical nodes:
 ```bash
 docker stack ps hadoop
 ```
-- `namenode`, `resourcemanager`, `historyserver`, `datanode1`, `nodemanager2`, `nodemanager4` (and `nodemanager5`–`nodemanager8` when scaled to 8 workers) run on the **Manager** (16-core Ubuntu Server).
-- `datanode2`, `nodemanager1`, and `nodemanager3` run on **Worker** node(s) (8-thread Fedora laptop — 5.0 CPUs total; spreads across teammates' laptops automatically if more workers join).
+- `namenode`, `resourcemanager`, `historyserver`, `datanode1`, `nodemanager2`, `nodemanager3`, `nodemanager4` (4 CPUs / 2048 MB YARN RAM each; plus `nodemanager5`–`nodemanager8` if scaled to 8 workers) run on the **Manager** (16-core Ubuntu Server).
+- `datanode2` and `nodemanager1` (4 CPUs / 2048 MB YARN RAM; 5.0 CPUs total) run on the **Worker** node (8-thread Fedora laptop).
 - *(Tip: if 2+ extra teammate laptops join for 8-worker runs, remove the `node.role == manager` constraint on `nodemanager5`–`nodemanager8` so Swarm spreads them across all laptops too.)*
 
 Verify HDFS and YARN from the manager:
