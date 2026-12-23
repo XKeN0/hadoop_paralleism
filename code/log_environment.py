@@ -181,7 +181,14 @@ def collect_specs(backend="compose", stack="hadoop"):
     }
 
 
-def write_specs_report(out_path, specs=None, backend="compose", stack="hadoop"):
+def write_specs_report(
+    out_path,
+    specs=None,
+    backend="compose",
+    stack="hadoop",
+    standalone_procs=None,
+    standalone_mem=None,
+):
     """Render environment specs as a Markdown table and write to out_path."""
     if specs is None:
         specs = collect_specs(backend=backend, stack=stack)
@@ -228,6 +235,11 @@ def write_specs_report(out_path, specs=None, backend="compose", stack="hadoop"):
         if eff_backend == "swarm"
         else "1024 MB RAM, 2 vcores (container limit: 1536 MB, 2.0 CPUs)"
     )
+    eff_sa_procs = standalone_procs if standalone_procs else (4 if eff_backend == "swarm" else 2)
+    eff_sa_mem = standalone_mem if standalone_mem else ("2560m" if eff_backend == "swarm" else "1536m")
+    sa_spec_str = "{} processes (container limit: {}, {}.0 CPUs)".format(
+        eff_sa_procs, eff_sa_mem, eff_sa_procs
+    )
 
     lines = [
         "# Deployment Environment Specifications",
@@ -246,6 +258,7 @@ def write_specs_report(out_path, specs=None, backend="compose", stack="hadoop"):
         "| Container Python Version | {} |".format(specs["container_python"]),
         "| Host Python Version | Python {} |".format(specs["host_python"]),
         "| YARN NodeManager Pool (per worker) | {} |".format(nm_pool_str),
+        "| Standalone Baseline (1-Node Spec) | {} |".format(sa_spec_str),
         "| Cluster Scaling Ceiling | {} |".format(worker_note),
         "",
     ]

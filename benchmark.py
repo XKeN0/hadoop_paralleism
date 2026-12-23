@@ -299,22 +299,57 @@ def save_top_words_report(output_dir, size_mb, total_words, unique_words, top20_
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def run_standalone(size_mb, run_idx, output_dir, suffix, workload="light", is_warmup=False):
-    """Run the standalone single-process Python baseline inside namenode."""
+def resolve_standalone_image():
+    """Inspect the running namenode container image, falling back to the default tag."""
+    try:
+        nn = resolve_container("namenode")
+        res = run_cmd(["docker", "inspect", "--format", "{{.Config.Image}}", nn], check=False)
+        if res.returncode == 0:
+            img = res.stdout.strip().splitlines()
+            if img and img[0].strip():
+                return img[0].strip()
+    except Exception:
+        pass
+    return "cst435-hadoop-namenode:latest"
+
+
+def run_standalone(
+    size_mb,
+    run_idx,
+    output_dir,
+    suffix,
+    workload="light",
+    is_warmup=False,
+    procs=1,
+    mem_limit="1536m",
+):
+    """Run the standalone Python baseline in an isolated container matching 1 worker node's spec."""
     fname = "/data/text_{}mb.txt".format(size_mb)
-    out_file = "/tmp/standalone_out_{}mb_{}.txt".format(size_mb, workload)
+    out_file = "/data/standalone_out_{}mb_{}.txt".format(size_mb, workload)
     t0 = time.perf_counter()
     res = run_cmd(
         [
             "docker",
-            "exec",
-            resolve_container("namenode"),
+            "run",
+            "--rm",
+            "--cpus",
+            str(procs),
+            "--memory",
+            str(mem_limit),
+            "--entrypoint",
             "python3",
+            "-v",
+            "{}:/code:ro".format(CODE_DIR),
+            "-v",
+            "{}:/data".format(DATA_DIR),
+            resolve_standalone_image(),
             "/code/standalone_wordcount.py",
             fname,
             out_file,
             "--workload",
             workload,
+            "--procs",
+            str(procs),
         ],
         check=True,
     )
@@ -341,8 +376,8 @@ def run_standalone(size_mb, run_idx, output_dir, suffix, workload="light", is_wa
         save_top_words_report(output_dir, size_mb, total_words, unique_words, top20_str, suffix)
 
     print(
-        "  [Standalone {}] {} MB | {} | time={:.2f}s | words={:,} (unique={:,})".format(
-            workload, size_mb, tag, internal_sec, total_words, unique_words
+        "  [Standalone {} {}p] {} MB | {} | time={:.2f}s | words={:,} (unique={:,})".format(
+            workload, procs, size_mb, tag, internal_sec, total_words, unique_words
         )
     )
     return {
@@ -369,7 +404,7 @@ def run_standalone(size_mb, run_idx, output_dir, suffix, workload="light", is_wa
 
 def verify_hadoop_output(size_mb, hdfs_output, workload="light"):
     """Compare Hadoop HDFS part-* counts word-for-word against standalone output."""
-    standalone_file = "/tmp/standalone_out_{}mb_{}.txt".format(size_mb, workload)
+    standalone_file = "/data/standalone_out_{}mb_{}.txt".format(size_mb, workload)
     py_verify = "\n".join(
         [
             "import subprocess, sys",
@@ -778,6 +813,17 @@ def main():
         help="Docker Swarm stack name (used when --backend swarm; default: hadoop)",
     )
     parser.add_argument(
+        "--standalone-procs",
+        type=int,
+        default=0,
+        help="Worker processes & CPUs for standalone container (0 = auto: 4 for swarm, 2 for compose)",
+    )
+    parser.add_argument(
+        "--standalone-mem",
+        default="",
+        help="Memory limit for standalone container (empty = auto: 2560m for swarm, 1536m for compose)",
+    )
+    parser.add_argument(
         "--quick",
         action="store_true",
         help="Quick verification run (50 MB, 1 and 2 workers, 1 warm-up + 2 measured runs)",
@@ -787,6 +833,9 @@ def main():
     global BACKEND, STACK_NAME
     BACKEND = args.backend
     STACK_NAME = args.stack
+
+    standalone_procs = args.standalone_procs if args.standalone_procs > 0 else (4 if BACKEND == "swarm" else 2)
+    standalone_mem = args.standalone_mem.strip() if args.standalone_mem.strip() else ("2560m" if BACKEND == "swarm" else "1536m")
 
     if args.quick:
         args.sizes = [50]
@@ -806,7 +855,11 @@ def main():
         import log_environment
 
         specs_path = log_environment.write_specs_report(
-            output_dir / "environment_specs.md", backend=BACKEND, stack=STACK_NAME
+            output_dir / "environment_specs.md",
+            backend=BACKEND,
+            stack=STACK_NAME,
+            standalone_procs=standalone_procs,
+            standalone_mem=standalone_mem,
         )
         print("Logged deployment environment specs to {}".format(specs_path))
     except Exception as exc:
@@ -836,13 +889,35 @@ def main():
     rows = []
 
     if not args.skip_standalone:
-        print("\n[3/4] Running standalone Python baseline ({} workload) inside namenode container ...".format(args.workload))
+        print(
+            "\n[3/4] Running standalone Python baseline ({} workload, {} procs, {} RAM) in isolated container ...".format(
+                args.workload, standalone_procs, standalone_mem
+            )
+        )
         for size_mb in args.sizes:
             for _ in range(args.warmup):
-                run_standalone(size_mb, 0, output_dir, suffix, workload=args.workload, is_warmup=True)
+                run_standalone(
+                    size_mb,
+                    0,
+                    output_dir,
+                    suffix,
+                    workload=args.workload,
+                    is_warmup=True,
+                    procs=standalone_procs,
+                    mem_limit=standalone_mem,
+                )
             for run_idx in range(1, args.runs + 1):
                 rows.append(
-                    run_standalone(size_mb, run_idx, output_dir, suffix, workload=args.workload, is_warmup=False)
+                    run_standalone(
+                        size_mb,
+                        run_idx,
+                        output_dir,
+                        suffix,
+                        workload=args.workload,
+                        is_warmup=False,
+                        procs=standalone_procs,
+                        mem_limit=standalone_mem,
+                    )
                 )
 
     if not args.skip_hadoop:
